@@ -6,7 +6,7 @@
   "mcpName": "io.github.mitkav/datahusky-excel-mcp",
   "main": "./src/index.js",
   "bin": {
-    "datahusky-excel-mcp": "./src/index.js"
+    "datahusky-excel-mcp": "src/index.js"
   },
   "files": [
     "src/",
@@ -35,7 +35,7 @@
   "homepage": "https://excel.datahusky.com/mcp-server.html",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mitkav/datahusky-excel-mcp.git"
+    "url": "git+https://github.com/mitkav/datahusky-excel-mcp.git"
   },
   "engines": {
     "node": ">=18.0.0"
