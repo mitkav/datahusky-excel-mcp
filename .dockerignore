@@ -1,0 +1,8 @@
+node_modules
+.git
+.gitignore
+LAUNCH_CHECKLIST.md
+test
+.env
+*.log
+*.tgz
