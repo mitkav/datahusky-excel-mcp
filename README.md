@@ -1,5 +1,7 @@
 # DataHusky Excel MCP Server
 
+[![DataHusky Excel MCP server](https://glama.ai/mcp/servers/mitkav/datahusky-excel-mcp/badges/score.svg)](https://glama.ai/mcp/servers/mitkav/datahusky-excel-mcp)
+
 Deterministic visual table extraction, accounting number normalization, live `=SUM()` formula synthesis, 2D cross-footing verification, and native `.xlsx` workbook export for AI agents and coding assistants.
 
 - **Remote Endpoint (Streamable HTTP):** `https://excel.datahusky.com/mcp`
@@ -7,6 +9,7 @@ Deterministic visual table extraction, accounting number normalization, live `=S
 - **Local Stdio Package (npm):** `npx -y datahusky-excel-mcp`
 - **Web Converter & Pricing:** https://excel.datahusky.com/
 - **MCP Documentation:** https://excel.datahusky.com/mcp-server.html
+- **Glama Directory & Online Inspector:** https://glama.ai/mcp/servers/mitkav/datahusky-excel-mcp
 
 ---
 
