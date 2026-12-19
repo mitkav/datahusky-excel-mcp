@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mitkav/datahusky-excel-mcp",
   "title": "DataHusky Excel — Table OCR, Math Verifier & XLSX Export",
-  "description": "Extract tables from PNG/JPG/WebP/PDF (<=6 MB) with 2-pass self-healing vision OCR, synthesize live =SUM() formulas, cross-foot audit financial numbers, and export styled native .xlsx workbooks. Includes FREE unlimited verify & XLSX export tools.",
+  "description": "Table OCR (PNG/JPG/PDF <=6MB) with =SUM() math audit, XLSX export & free verify tools.",
   "repository": {
     "url": "https://github.com/mitkav/datahusky-excel-mcp",
     "source": "github"
