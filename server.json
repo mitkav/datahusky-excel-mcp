@@ -1,0 +1,50 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mitkav/datahusky-excel-mcp",
+  "title": "DataHusky Excel — Table OCR, Math Verifier & XLSX Export",
+  "description": "Extract tables from PNG/JPG/WebP/PDF (<=6 MB) with 2-pass self-healing vision OCR, synthesize live =SUM() formulas, cross-foot audit financial numbers, and export styled native .xlsx workbooks. Includes FREE unlimited verify & XLSX export tools.",
+  "repository": {
+    "url": "https://github.com/mitkav/datahusky-excel-mcp",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "datahusky-excel-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "DATAHUSKY_LICENSE_KEY",
+          "description": "Optional DataHusky license key for Starter Pass or Pro Unlimited OCR extraction. Free trial and deterministic verify/export tools work without a key.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "DATAHUSKY_MCP_URL",
+          "description": "Optional override URL for the remote DataHusky MCP endpoint (defaults to https://excel.datahusky.com/mcp).",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://excel.datahusky.com/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Optional Bearer license key header (e.g. Bearer DH-PRO-XXXX-XXXX). Free trial and deterministic tools work without authentication.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

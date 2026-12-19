@@ -1,0 +1,6 @@
+node_modules/
+LAUNCH_CHECKLIST.md
+.env
+*.log
+*.tgz
+.DS_Store
