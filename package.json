@@ -1,6 +1,6 @@
 {
   "name": "datahusky-excel-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local stdio MCP server wrapper for DataHusky Excel — deterministic table OCR, accounting normalization, =SUM() verification, and native .xlsx export.",
   "type": "module",
   "mcpName": "io.github.mitkav/datahusky-excel-mcp",
