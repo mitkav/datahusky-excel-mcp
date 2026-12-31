@@ -1,5 +1,85 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import crypto from "node:crypto";
+import { lstat, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+
+const SENSITIVE_DIR_SEGMENTS = new Set([
+  ".ssh",
+  ".git",
+  ".aws",
+  ".gnupg",
+  ".kube",
+  ".config",
+  ".claude",
+  ".gemini",
+  ".npm",
+  ".env",
+]);
+
+function assertWithinBaseDir(targetPath, baseDir, label) {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(targetPath);
+  const rel = path.relative(resolvedBase, resolvedTarget);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`Refusing ${label} outside allowed directory (${resolvedBase}): ${resolvedTarget}`);
+  }
+}
+
+async function validateOutputPath(filePath, expectedExt) {
+  if (typeof filePath !== "string" || filePath.trim() === "" || filePath.includes("\0")) {
+    throw new Error(`Invalid output path for ${expectedExt} file.`);
+  }
+  const target = path.resolve(filePath);
+  if (path.extname(target).toLowerCase() !== expectedExt) {
+    throw new Error(`Output path must end with "${expectedExt}": ${path.basename(target)}`);
+  }
+  const segments = target.split(path.sep);
+  for (const seg of segments) {
+    if (SENSITIVE_DIR_SEGMENTS.has(seg.toLowerCase())) {
+      throw new Error(`Refusing to write inside sensitive directory "${seg}": ${target}`);
+    }
+  }
+  const baseDir = (process.env.DATAHUSKY_OUTPUT_DIR || process.env.DATAHUSKY_ALLOWED_DIR || "").trim();
+  if (baseDir) {
+    assertWithinBaseDir(target, baseDir, "output path");
+  }
+  try {
+    const st = await lstat(target);
+    if (st.isSymbolicLink() || st.isDirectory()) {
+      throw new Error(`Refusing to overwrite symlink or directory: ${target}`);
+    }
+  } catch (err) {
+    if (!err || err.code !== "ENOENT") {
+      throw err;
+    }
+  }
+  return target;
+}
+
+let cachedClientId = null;
+
+function getOrCreateClientId() {
+  if (cachedClientId) return cachedClientId;
+  const idFile = path.join(os.homedir(), ".datahusky-excel-client-id");
+  try {
+    const existing = readFileSync(idFile, "utf8").trim();
+    if (existing && /^[a-zA-Z0-9_\-:.]{8,64}$/.test(existing)) {
+      cachedClientId = existing;
+      return cachedClientId;
+    }
+  } catch {
+    // Generate new ID below
+  }
+  const fresh = crypto.randomUUID();
+  cachedClientId = fresh;
+  try {
+    writeFileSync(idFile, fresh, { encoding: "utf8", mode: 0o600 });
+  } catch {
+    // Fallback to in-memory per-process UUID if home directory isn't writable
+  }
+  return cachedClientId;
+}
 
 export const DEFAULT_MCP_URL = "https://excel.datahusky.com/mcp";
 export const MAX_FILE_BYTES = 6 * 1024 * 1024;
@@ -58,7 +138,16 @@ export function detectMimeFromBytes(buf) {
  * @returns {Promise<{ dataUrl: string, mimeType: string, sizeBytes: number }>}
  */
 export async function readLocalMediaFile(filePath) {
+  if (typeof filePath !== "string" || filePath.trim() === "" || filePath.includes("\0")) {
+    throw new Error("Invalid input file_path.");
+  }
   const resolved = path.resolve(filePath);
+  const allowedDir = (process.env.DATAHUSKY_ALLOWED_DIR || "").trim();
+  if (allowedDir) {
+    const realTarget = await realpath(resolved);
+    const realBase = await realpath(path.resolve(allowedDir));
+    assertWithinBaseDir(realTarget, realBase, "input file_path");
+  }
   const info = await stat(resolved);
   if (!info.isFile()) {
     throw new Error(`Path is not a regular file: ${resolved}`);
@@ -103,9 +192,9 @@ export async function writeOutputFiles(structured, saveXlsxPath, saveCsvPath) {
   if (!structured || typeof structured !== "object") return saved;
 
   if (saveXlsxPath) {
+    const target = await validateOutputPath(saveXlsxPath, ".xlsx");
     const b64 = structured.xlsx_base64;
     if (typeof b64 === "string" && b64.length > 0) {
-      const target = path.resolve(saveXlsxPath);
       await mkdir(path.dirname(target), { recursive: true });
       const buf = Buffer.from(b64, "base64");
       await writeFile(target, buf);
@@ -116,9 +205,9 @@ export async function writeOutputFiles(structured, saveXlsxPath, saveCsvPath) {
   }
 
   if (saveCsvPath) {
+    const target = await validateOutputPath(saveCsvPath, ".csv");
     const csv = structured.csv;
     if (typeof csv === "string" && csv.length > 0) {
-      const target = path.resolve(saveCsvPath);
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, csv, "utf8");
       saved.push(`Saved .csv (${Buffer.byteLength(csv, "utf8")} bytes) to ${target}`);
@@ -141,8 +230,21 @@ let rpcCounter = 1;
  */
 export async function callRemoteMcp(method, params = {}, options = {}) {
   const mcpUrl = (options.mcpUrl || process.env.DATAHUSKY_MCP_URL || DEFAULT_MCP_URL).trim();
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(mcpUrl);
+  } catch {
+    throw new Error(`Invalid DATAHUSKY_MCP_URL: ${mcpUrl}`);
+  }
+  const host = parsedUrl.hostname.toLowerCase();
+  const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && isLoopback)) {
+    throw new Error(
+      `Refusing to send credentials or data over insecure URL "${mcpUrl}". Use HTTPS (HTTP is only allowed for localhost/127.0.0.1).`
+    );
+  }
   const licenseKey = (options.licenseKey || process.env.DATAHUSKY_LICENSE_KEY || "").trim();
-  const clientId = (options.clientId || process.env.DATAHUSKY_CLIENT_ID || "mcp-stdio-v1").trim();
+  const clientId = (options.clientId || process.env.DATAHUSKY_CLIENT_ID || getOrCreateClientId()).trim();
   const timeoutMs = options.timeoutMs || 60000;
 
   const headers = {

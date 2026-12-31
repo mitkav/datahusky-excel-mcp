@@ -130,10 +130,6 @@ server.registerTool(
         return errorResult("Provide one of: 'file_path', 'file_base64', or 'file_url'.");
       }
 
-      if (args.license_key) {
-        remoteArgs.license_key = args.license_key;
-      }
-
       const remoteResult = await callRemoteMcp(
         "tools/call",
         {
@@ -161,7 +157,7 @@ server.registerTool(
       grid: z
         .array(z.array(z.string()))
         .min(1)
-        .describe("2D array of table rows (string[][]), max 5000 rows x 100 columns."),
+        .describe("2D array of table rows (string[][]), max 1000 rows x 50 columns (free) / 5000 rows x 100 columns (paid)."),
       locale: z
         .enum(["en-US", "de-DE"])
         .optional()
@@ -216,7 +212,7 @@ server.registerTool(
       grid: z
         .array(z.array(z.string()))
         .min(1)
-        .describe("2D array of table rows (string[][]), max 5000 rows x 100 columns."),
+        .describe("2D array of table rows (string[][]), max 1000 rows x 50 columns (free) / 5000 rows x 100 columns (paid)."),
       locale: z
         .enum(["en-US", "de-DE"])
         .optional()
@@ -278,12 +274,11 @@ server.registerTool(
   },
   async (args) => {
     try {
-      const remoteArgs = args.license_key ? { license_key: args.license_key } : {};
       const remoteResult = await callRemoteMcp(
         "tools/call",
         {
           name: "get_account_status",
-          arguments: remoteArgs,
+          arguments: {},
         },
         { licenseKey: args.license_key }
       );

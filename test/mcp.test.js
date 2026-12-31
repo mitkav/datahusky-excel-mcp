@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { callRemoteMcp, writeOutputFiles } from "../src/client.js";
 
 // Minimal valid 1x1 PNG buffer
 const TINY_PNG = Buffer.from(
@@ -175,6 +176,8 @@ describe("datahusky-excel-mcp stdio wrapper", () => {
 
     assert.equal(res.isError, false);
     assert.equal(lastHeaders["authorization"], "Bearer DH-PRO-TEST-KEY1");
+    assert.notEqual(lastHeaders["x-datahusky-client"], "mcp-stdio-v1");
+    assert.match(lastHeaders["x-datahusky-client"], /^[0-9a-f-]{36}$/i);
     assert.ok(lastRequest.params.arguments.file_base64.startsWith("data:image/png;base64,"));
     assert.equal(lastRequest.params.arguments.include_xlsx, true);
 
@@ -268,5 +271,75 @@ describe("datahusky-excel-mcp stdio wrapper", () => {
     assert.equal(res.isError, true);
     assert.match(res.content[0].text, /6 MB limit/);
     assert.equal(lastRequest, null);
+  });
+
+  it("sends tool-arg license_key via Authorization header only (not in body)", async () => {
+    const res = await client.callTool({
+      name: "extract_table_from_image_or_pdf",
+      arguments: {
+        file_base64: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
+        license_key: "DH-ARG-ONLY-KEY9",
+      },
+    });
+    assert.equal(res.isError, false);
+    assert.equal(lastHeaders["authorization"], "Bearer DH-ARG-ONLY-KEY9");
+    assert.equal("license_key" in lastRequest.params.arguments, false);
+
+    const statusRes = await client.callTool({
+      name: "get_account_status",
+      arguments: { license_key: "DH-STATUS-KEY8" },
+    });
+    assert.equal(statusRes.isError, false);
+    assert.equal(lastHeaders["authorization"], "Bearer DH-STATUS-KEY8");
+    assert.equal("license_key" in lastRequest.params.arguments, false);
+  });
+
+  it("rejects invalid output extensions and sensitive hidden directories", async () => {
+    const sample = { xlsx_base64: FAKE_XLSX_B64, csv: "a,b\n1,2\n" };
+    await assert.rejects(
+      () => writeOutputFiles(sample, path.join(tempDir, "bad.txt"), undefined),
+      /\.xlsx/
+    );
+    await assert.rejects(
+      () => writeOutputFiles(sample, path.join(tempDir, ".ssh", "table.xlsx"), undefined),
+      /sensitive directory/i
+    );
+    await assert.rejects(
+      () => writeOutputFiles(sample, undefined, path.join(tempDir, "bad.bashrc")),
+      /\.csv/
+    );
+    await assert.rejects(
+      () => writeOutputFiles(sample, undefined, path.join(tempDir, ".git", "out.csv")),
+      /sensitive directory/i
+    );
+  });
+
+  it("enforces DATAHUSKY_OUTPUT_DIR boundary for output writes", async () => {
+    const allowed = path.join(tempDir, "allowed-out");
+    const prev = process.env.DATAHUSKY_OUTPUT_DIR;
+    process.env.DATAHUSKY_OUTPUT_DIR = allowed;
+    try {
+      const sample = { xlsx_base64: FAKE_XLSX_B64, csv: "a,b\n" };
+      await assert.rejects(
+        () => writeOutputFiles(sample, path.join(tempDir, "outside.xlsx"), undefined),
+        /outside allowed directory/i
+      );
+      const saved = await writeOutputFiles(sample, path.join(allowed, "ok.xlsx"), undefined);
+      assert.equal(saved.length, 1);
+    } finally {
+      if (prev === undefined) delete process.env.DATAHUSKY_OUTPUT_DIR;
+      else process.env.DATAHUSKY_OUTPUT_DIR = prev;
+    }
+  });
+
+  it("rejects non-loopback HTTP MCP URLs while allowing 127.0.0.1", async () => {
+    await assert.rejects(
+      () => callRemoteMcp("tools/list", {}, { mcpUrl: "http://example.com/mcp" }),
+      /insecure URL/i
+    );
+    await assert.rejects(
+      () => callRemoteMcp("tools/list", {}, { mcpUrl: "file:///etc/passwd" }),
+      /insecure URL/i
+    );
   });
 });
